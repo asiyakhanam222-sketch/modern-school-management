@@ -1,0 +1,35 @@
+#!/usr/bin/env node
+import fs from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const source = path.resolve(args[0] ?? 'smart_school_src/application/controllers/install/database.sql');
+const jsonPath = path.resolve(args[1] ?? 'docs/database-schema.json');
+const mdPath = path.resolve(args[2] ?? 'docs/DATABASE_SCHEMA.md');
+
+function stripComments(s) {
+  let out = '', quote = null;
+  for (let i = 0; i < s.length;) {
+    const c=s[i], n=s[i+1];
+    if (quote) { out+=c; if(c==='\\' && i+1<s.length){out+=s[i+1];i+=2;continue;} if(c===quote){if(s[i+1]===quote){out+=s[i+1];i+=2;continue;}quote=null;} i++;continue; }
+    if(c==='\''||c==='"'||c==='`'){quote=c;out+=c;i++;continue;}
+    if(c==='/'&&n==='*'){i+=2;while(i<s.length&&!(s[i]==='*'&&s[i+1]==='/'))i++;i=Math.min(s.length,i+2);out+=' ';continue;}
+    if(c==='-'&&n==='-'&&(i+2>=s.length||/\s/.test(s[i+2]))){i+=2;while(i<s.length&&s[i]!=='\n')i++;out+=' ';continue;}
+    if(c==='#'){while(i<s.length&&s[i]!=='\n')i++;out+=' ';continue;}
+    out+=c;i++;
+  }
+  return out;
+}
+function closingParen(s,pos){let d=0,q=null;for(let i=pos;i<s.length;i++){let c=s[i];if(q){if(c==='\\'){i++;continue;}if(c===q){if(s[i+1]===q){i++;continue;}q=null;}continue;}if(c==='\''||c==='"'||c==='`'){q=c;continue;}if(c==='(')d++;else if(c===')'&&!--d)return i;}return -1;}
+function splitTop(s){let a=[],st=0,d=0,q=null;for(let i=0;i<s.length;i++){let c=s[i];if(q){if(c==='\\'){i++;continue;}if(c===q){if(s[i+1]===q){i++;continue;}q=null;}continue;}if(c==='\''||c==='"'||c==='`'){q=c;continue;}if(c==='(')d++;else if(c===')')d--;else if(c===','&&d===0){a.push(s.slice(st,i).trim());st=i+1;}}if(s.slice(st).trim())a.push(s.slice(st).trim());return a;}
+function quotedCols(s){return [...s.matchAll(/`([^`]+)`/g)].map(x=>x[1]);}
+function constraint(item){const m=item.match(/^(?:CONSTRAINT\s+`?([^`\s]+)`?\s+)?(PRIMARY\s+KEY|UNIQUE(?:\s+KEY|\s+INDEX)?|KEY|INDEX|FULLTEXT\s+KEY|SPATIAL\s+KEY|FOREIGN\s+KEY)\b([\s\S]*)$/i);if(!m)return null;const kind=m[2].replace(/\s+/g,' ').toUpperCase(),rest=m[3],p=rest.indexOf('(');if(p<0)return {kind,name:m[1]??null,columns:[],references:null,raw:item};const end=closingParen(rest,p);if(end<0)return {kind,name:m[1]??null,columns:[],references:null,raw:item};const cols=quotedCols(rest.slice(p+1,end));const rm=rest.slice(end+1).match(/\bREFERENCES\s+`?([^`\s(]+)`?\s*\(([^)]*)\)/i);let name=m[1]??null;if(!name&&kind!=='PRIMARY KEY')name=rest.match(/^\s*`?([^`\s(]+)`?/)?.[1]??null;return {kind,name,columns:cols,references:rm?{table:rm[1],columns:quotedCols(rm[2])}:null,raw:item};}
+const sql=stripComments(fs.readFileSync(source,'utf8'));
+const tables=new Map();
+const create=/\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`([^`]+)`\s*\(/gi;let m;
+while((m=create.exec(sql))){const p=create.lastIndex-1,end=closingParen(sql,p);if(end<0)throw Error(`Unclosed CREATE TABLE ${m[1]}`);const body=sql.slice(p+1,end),tail=sql.slice(end+1,sql.indexOf(';',end)>-1?sql.indexOf(';',end):end+300);const t={name:m[1],columns:[],primary_key:[],foreign_keys:[],unique_constraints:[],indexes:[],engine:tail.match(/\bENGINE\s*=\s*(\w+)/i)?.[1]??null,charset:tail.match(/\b(?:DEFAULT\s+)?CHARSET\s*=\s*(\w+)/i)?.[1]??null,collation:tail.match(/\bCOLLATE\s*=\s*([\w_]+)/i)?.[1]??null,parse_warnings:[]};for(const item of splitTop(body)){const c=constraint(item);if(c){if(c.kind==='PRIMARY KEY')t.primary_key=c.columns;else if(c.kind.startsWith('FOREIGN'))t.foreign_keys.push(c);else if(c.kind.startsWith('UNIQUE'))t.unique_constraints.push(c);else t.indexes.push(c);continue;}const cm=item.match(/^`([^`]+)`\s+([\s\S]+)$/);if(!cm){t.parse_warnings.push(item.slice(0,120));continue;}const def=cm[2].trim(),typ=def.match(/^([A-Z]+(?:\s*\([^)]*\))?(?:\s+UNSIGNED)?(?:\s+ZEROFILL)?)/i)?.[1]??null,dm=def.match(/\bDEFAULT\s+((?:'[^']*(?:''[^']*)*')|(?:"[^"]*(?:""[^"]*)*")|[^\s,]+)/i);t.columns.push({name:cm[1],type:typ,nullable:!(/\bNOT\s+NULL\b/i.test(def)),default:dm?.[1]??null,auto_increment:/\bAUTO_INCREMENT\b/i.test(def),definition:def});}tables.set(t.name,t);create.lastIndex=end+1;}
+const alter=/\bALTER\s+TABLE\s+`([^`]+)`\s*([\s\S]*?);/gi;const unmatched=[];while((m=alter.exec(sql))){for(let item of splitTop(m[2])){item=item.replace(/^ADD\s+/i,'').trim();const c=constraint(item);if(!c)continue;const t=tables.get(m[1]);if(!t){unmatched.push({table:m[1],constraint:c});continue;}if(c.kind==='PRIMARY KEY')t.primary_key=c.columns;else if(c.kind.startsWith('FOREIGN'))t.foreign_keys.push(c);else if(c.kind.startsWith('UNIQUE'))t.unique_constraints.push(c);else t.indexes.push(c);}}
+const list=[...tables.values()],summary={columns:list.reduce((n,t)=>n+t.columns.length,0),primary_keys:list.filter(t=>t.primary_key.length).length,foreign_keys:list.reduce((n,t)=>n+t.foreign_keys.length,0),unique_constraints:list.reduce((n,t)=>n+t.unique_constraints.length,0),indexes:list.reduce((n,t)=>n+t.indexes.length,0),warnings:list.reduce((n,t)=>n+t.parse_warnings.length,0)};const inventory={source:path.relative(process.cwd(),source).replaceAll('\\','/'),table_count:list.length,tables:list,unmatched_alter_constraints:unmatched,summary};
+fs.mkdirSync(path.dirname(jsonPath),{recursive:true});fs.writeFileSync(jsonPath,JSON.stringify(inventory,null,2)+'\n');
+const lines=['# Legacy Database Schema','','Source: `'+inventory.source+'`','','## Extraction summary','',`- Table definitions: ${list.length}`,`- Columns: ${summary.columns}`,`- Tables with primary keys: ${summary.primary_keys}`,`- Foreign key constraints: ${summary.foreign_keys}`,`- Unique constraints: ${summary.unique_constraints}`,`- Secondary indexes: ${summary.indexes}`,`- Parsing warnings: ${summary.warnings}`,`- Unmatched ALTER constraints: ${unmatched.length}`,'','Columns retain their original SQL definition in JSON. Inline definitions and constraints added with ALTER TABLE are included.',''];for(const t of list){lines.push(`## \`${t.name}\``,'',`Engine: ${t.engine??'unspecified'}; charset: ${t.charset??'unspecified'}; collation: ${t.collation??'unspecified'}`,'','| Column | Type | Nullable | Default | Auto increment |','|---|---|---:|---|---:|');for(const c of t.columns)lines.push(`| \`${c.name}\` | \`${c.type??'unparsed'}\` | ${c.nullable?'yes':'no'} | ${c.default??'—'} | ${c.auto_increment?'yes':'no'} |`);lines.push('',`Primary key: ${t.primary_key.length?t.primary_key.map(x=>'`'+x+'`').join(', '):'none declared'}`,'');for(const [label,k] of [['Foreign keys','foreign_keys'],['Unique constraints','unique_constraints'],['Indexes','indexes']]){lines.push(label+':');if(!t[k].length)lines.push('- None declared');for(const c of t[k])lines.push(`- \`${c.name??c.kind}\` (${c.columns.map(x=>'`'+x+'`').join(', ')})${c.references?` → \`${c.references.table}\` (${c.references.columns.map(x=>'`'+x+'`').join(', ')})`:''}`);lines.push('');}if(t.parse_warnings.length)lines.push('Unparsed clauses:',...t.parse_warnings.map(x=>'- '+x),'');}fs.mkdirSync(path.dirname(mdPath),{recursive:true});fs.writeFileSync(mdPath,lines.join('\n'));
+console.log(JSON.stringify({table_count:list.length,...summary,unmatched_alter_constraints:unmatched.length,files:[mdPath,jsonPath]}));

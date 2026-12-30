@@ -1,0 +1,200 @@
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\StudentController;
+use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\LoginActivityController;
+use App\Http\Controllers\PasswordController;
+use App\Http\Controllers\PermissionController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\RoleController;
+use App\Http\Middleware\RequirePermission;
+use App\Http\Middleware\RequireSpa;
+use App\Http\Middleware\SchoolSession;
+use Illuminate\Support\Facades\Route;
+
+Route::get('public-school', [\App\Http\Controllers\PublicSchoolWebsiteController::class, 'index'])->middleware('throttle:60,1,public-school');
+Route::get('public-school/asset', [\App\Http\Controllers\PublicSchoolWebsiteController::class, 'asset'])->middleware('throttle:180,1,public-school-assets');
+Route::get('download-center/public',[\App\Http\Controllers\DownloadCenterController::class,'publicIndex'])->middleware('throttle:60,1,shared-content');
+Route::get('download-center/public/file',[\App\Http\Controllers\DownloadCenterController::class,'publicDownload'])->middleware('throttle:30,1,shared-content-file');
+Route::middleware(RequireSpa::class)->group(function () {
+    Route::get('public-school/form', [\App\Http\Controllers\PublicSchoolWebsiteController::class, 'formChallenge'])->middleware('throttle:20,1,public-school-form');
+    Route::post('public-school/form', [\App\Http\Controllers\PublicSchoolWebsiteController::class, 'submitForm'])->middleware('throttle:5,1,public-school-form-submit')->block(10, 10);
+
+    Route::get('public-admission/form', [\App\Http\Controllers\PublicAdmissionController::class, 'form'])->middleware('throttle:15,1,admission-form');
+    Route::get('public-admission', [\App\Http\Controllers\PublicAdmissionController::class, 'config'])->middleware('throttle:30,1,admission-config');
+    Route::post('public-admission/draft', [\App\Http\Controllers\PublicAdmissionController::class, 'save'])->middleware('throttle:8,1,admission-draft');
+    Route::post('public-admission/lookup', [\App\Http\Controllers\PublicAdmissionController::class, 'lookup'])->middleware('throttle:5,1,admission-lookup');
+    Route::get('public-admission/review', [\App\Http\Controllers\PublicAdmissionController::class, 'review'])->middleware('throttle:30,1,admission-review');
+    Route::post('public-admission/submit', [\App\Http\Controllers\PublicAdmissionController::class, 'submit'])->middleware('throttle:5,1,admission-submit');
+
+    Route::get('login-challenge', [AuthController::class, 'challenge'])->middleware('throttle:30,1,challenge');
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:school-login');
+    Route::post('forgot-password', [PasswordController::class, 'forgot'])->middleware('throttle:4,1,recovery');
+    Route::post('reset-password', [PasswordController::class, 'reset'])->middleware('throttle:6,1,reset');
+    Route::middleware(['auth:sanctum', SchoolSession::class])->group(function () {
+        require __DIR__.'/academics.php';
+        Route::get('system-settings/general', [\App\Http\Controllers\SystemSettingController::class, 'general']);
+        Route::patch('system-settings/general', [\App\Http\Controllers\SystemSettingController::class, 'updateGeneral']);
+    Route::get('system-settings/notifications', [\App\Http\Controllers\NotificationSettingController::class, 'index']);
+    Route::post('system-settings/notifications/initialize', [\App\Http\Controllers\NotificationSettingController::class, 'initialize']);
+    Route::patch('system-settings/notifications', [\App\Http\Controllers\NotificationSettingController::class, 'update']);
+    Route::patch('system-settings/notifications/template', [\App\Http\Controllers\NotificationSettingController::class, 'updateTemplate']);
+        Route::get('system-settings/sms', [\App\Http\Controllers\SmsSettingController::class, 'index']);
+        Route::patch('system-settings/sms', [\App\Http\Controllers\SmsSettingController::class, 'update']);
+        Route::post('system-settings/sms/test', [\App\Http\Controllers\SmsSettingController::class, 'test'])->middleware('throttle:3,1,school-sms-test');
+        Route::get('system-settings/email', [\App\Http\Controllers\EmailSettingController::class, 'index']);
+        Route::patch('system-settings/email', [\App\Http\Controllers\EmailSettingController::class, 'update']);
+        Route::post('system-settings/email/test', [\App\Http\Controllers\EmailSettingController::class, 'test'])->middleware('throttle:3,1,school-email-test');
+        Route::get('system-settings/payment-methods', [\App\Http\Controllers\PaymentMethodController::class, 'index']);
+        Route::patch('system-settings/payment-methods', [\App\Http\Controllers\PaymentMethodController::class, 'update']);
+        Route::patch('system-settings/payment-methods/select', [\App\Http\Controllers\PaymentMethodController::class, 'select']);
+        Route::get('system-settings/print-header-footer', [\App\Http\Controllers\PrintHeaderFooterController::class, 'index']);
+        Route::post('system-settings/print-header-footer', [\App\Http\Controllers\PrintHeaderFooterController::class, 'update']);
+        Route::get('system-settings/print-header-footer/preview', [\App\Http\Controllers\PrintHeaderFooterController::class, 'preview']);
+        Route::get('print-branding', [\App\Http\Controllers\PrintHeaderFooterController::class, 'outputBranding']);
+        Route::get('system-settings/front-cms', [\App\Http\Controllers\FrontCmsSettingController::class, 'index']);
+        Route::post('system-settings/front-cms', [\App\Http\Controllers\FrontCmsSettingController::class, 'update']);
+        require __DIR__.'/online-exams.php';
+        require __DIR__.'/lesson-plan.php';
+        require __DIR__.'/annual-calendar.php';
+        require __DIR__.'/human-resource.php';
+        require __DIR__.'/communicate.php';
+        require __DIR__.'/download-center.php';
+        require __DIR__.'/homework.php';
+        require __DIR__.'/library.php';
+        require __DIR__.'/inventory.php';
+        require __DIR__.'/transport.php';
+        require __DIR__.'/student-cv.php';
+        require __DIR__.'/hostel.php';
+        require __DIR__.'/certificate.php';
+        require __DIR__.'/front-cms.php';
+        require __DIR__.'/alumni.php';
+        require __DIR__.'/operations.php';
+        require __DIR__.'/fees-carry-forward.php';
+        require __DIR__.'/fees-offline.php';
+        require __DIR__.'/fees-due-search.php';
+        require __DIR__.'/fees-reminder.php';
+        require __DIR__.'/finance-collection-detail.php';
+        require __DIR__.'/fees-bulk-assignment.php';
+        require __DIR__.'/income-workspace.php';
+        require __DIR__.'/expense-workspace.php';
+        require __DIR__.'/fees-discount-adjustment.php';
+        require __DIR__.'/fees-processing.php';
+        require __DIR__.'/student-workspace.php';
+        require __DIR__.'/fee-workspace.php';
+        require __DIR__.'/student-siblings.php';
+        require __DIR__.'/student-campus.php';
+        require __DIR__.'/student-custom-fields.php';
+        require __DIR__.'/student-profile.php';
+        require __DIR__.'/student-fee-assignment.php';
+        Route::get('dashboard', [DashboardController::class, 'show']);
+        Route::get('dashboard/overview', [DashboardController::class, 'overview']);
+        Route::get('dashboard/unread-notices', [DashboardController::class, 'unread']);
+        Route::post('dashboard/unread-notices/read', [DashboardController::class, 'readNotice']);
+        Route::get('dashboard/events', [\App\Http\Controllers\DashboardCalendarController::class, 'index']);
+        Route::post('dashboard/events', [\App\Http\Controllers\DashboardCalendarController::class, 'store']);
+        Route::patch('dashboard/events', [\App\Http\Controllers\DashboardCalendarController::class, 'update']);
+        Route::delete('dashboard/events', [\App\Http\Controllers\DashboardCalendarController::class, 'destroy']);
+        Route::get('notices', [DashboardController::class, 'notices']);
+        Route::get('students/attendance', [AttendanceController::class, 'index']);
+        Route::post('students/attendance', [AttendanceController::class, 'save']);
+        Route::post('students/attendance/bulk', [AttendanceController::class, 'bulk']);
+        Route::get('attendance/date', [AttendanceController::class, 'byDate']);
+        Route::get('attendance/date/export/{format}', [AttendanceController::class,'exportDate'])->whereIn('format',['pdf','xlsx'])->middleware('throttle:20,1,attendance-export');
+        Route::get('attendance/leave', [AttendanceController::class,'leaves']);
+        Route::post('attendance/leave', [AttendanceController::class,'addLeave']);
+        Route::patch('attendance/leave', [AttendanceController::class,'updateLeave']);
+        Route::delete('attendance/leave', [AttendanceController::class,'deleteLeave']);
+        Route::get('attendance/leave/attachment', [AttendanceController::class,'attachment']);
+        Route::get('attendance/leave/export/{format}', [AttendanceController::class,'exportLeave'])->whereIn('format',['pdf','xlsx'])->middleware('throttle:20,1,leave-export');
+        Route::get('students/options', [StudentController::class, 'options']);
+        Route::get('students/import/template', [StudentController::class, 'sampleImport']);
+        Route::post('students/import', [StudentController::class, 'import']);
+        Route::get('students', [StudentController::class, 'index']);
+        Route::post('students', [StudentController::class, 'store']);
+        Route::get('students/{id}', [StudentController::class, 'show'])->whereNumber('id');
+        Route::get('students/{id}/attachments/{kind}/{document?}', [StudentController::class, 'attachment'])->whereNumber('id')->whereNumber('document');
+        Route::patch('students/{id}', [StudentController::class, 'update'])->whereNumber('id');
+        Route::delete('students/{id}', [StudentController::class, 'withdraw'])->whereNumber('id');
+        Route::post('logout', [AuthController::class, 'logout']);
+        Route::get('sessions', [AuthController::class, 'sessions']);
+        Route::post('sessions/revoke-others', [AuthController::class, 'revoke']);
+        Route::get('user', [ProfileController::class, 'show']);
+        Route::get('profile', [ProfileController::class, 'show']);
+        Route::patch('profile', [ProfileController::class, 'update']);
+        Route::post('profile/child', [ProfileController::class, 'child'] );
+        Route::get('profile/student-fields', [\App\Http\Controllers\StudentProfileUpdateController::class, 'show']);
+        Route::post('profile/student-fields', [\App\Http\Controllers\StudentProfileUpdateController::class, 'save']);
+        Route::get('system-settings/system-update', [\App\Http\Controllers\SystemUpdateController::class, 'index']);
+        Route::get('system-settings/sidebar-menu', [\App\Http\Controllers\SidebarMenuController::class, 'index']);
+        Route::patch('system-settings/sidebar-menu', [\App\Http\Controllers\SidebarMenuController::class, 'update']);
+        Route::patch('system-settings/sidebar-menu/order', [\App\Http\Controllers\SidebarMenuController::class, 'reorder']);
+        Route::get('navigation/preferences', [\App\Http\Controllers\SidebarMenuController::class, 'navigation']);
+        Route::get('system-settings/online-admission', [\App\Http\Controllers\OnlineAdmissionSettingController::class, 'index']);
+        Route::post('system-settings/online-admission', [\App\Http\Controllers\OnlineAdmissionSettingController::class, 'update']);
+        Route::patch('system-settings/online-admission/field', [\App\Http\Controllers\OnlineAdmissionSettingController::class, 'field']);
+        Route::get('system-settings/online-admission/form', [\App\Http\Controllers\OnlineAdmissionSettingController::class, 'form']);
+        Route::get('system-settings/student-profile-update', [\App\Http\Controllers\StudentProfileUpdateController::class, 'settings']);
+        Route::patch('system-settings/student-profile-update', [\App\Http\Controllers\StudentProfileUpdateController::class, 'configure']);
+        Route::post('change-password', [PasswordController::class, 'change'])->middleware('throttle:5,1');
+        Route::get('profile/activity', [LoginActivityController::class, 'index'])->name('mine');
+        Route::get('login-activity', [LoginActivityController::class, 'index'])->middleware(RequirePermission::class.':user_log.view');
+        Route::get('system-settings/backup', [\App\Http\Controllers\DatabaseBackupController::class, 'index']);
+        Route::post('system-settings/backup', [\App\Http\Controllers\DatabaseBackupController::class, 'store'])->middleware('throttle:2,1,school-backup');
+        Route::post('system-settings/backup/upload', [\App\Http\Controllers\DatabaseBackupController::class, 'upload'])->middleware('throttle:5,1,school-backup-upload');
+        Route::get('system-settings/backup/download', [\App\Http\Controllers\DatabaseBackupController::class, 'download']);
+        Route::get('system-settings/backup/verify', [\App\Http\Controllers\DatabaseBackupController::class, 'verify']);
+        Route::delete('system-settings/backup', [\App\Http\Controllers\DatabaseBackupController::class, 'destroy']);
+        Route::get('system-settings/backup/cron-key', [\App\Http\Controllers\DatabaseBackupController::class, 'cronKey']);
+        Route::post('system-settings/backup/cron-key', [\App\Http\Controllers\DatabaseBackupController::class, 'rotateCronKey'])->middleware('throttle:3,1,school-backup-cron-key');
+
+        Route::get('system-settings/system-fields', [\App\Http\Controllers\SystemFieldSettingController::class, 'index']);
+        Route::patch('system-settings/system-fields', [\App\Http\Controllers\SystemFieldSettingController::class, 'update']);
+        Route::get('system-settings/file-types', [\App\Http\Controllers\FileTypeSettingController::class, 'index']);
+        Route::patch('system-settings/file-types', [\App\Http\Controllers\FileTypeSettingController::class, 'update']);
+        Route::get('system-settings/captcha', [\App\Http\Controllers\CaptchaSettingController::class, 'index']);
+        Route::patch('system-settings/captcha', [\App\Http\Controllers\CaptchaSettingController::class, 'update']);
+        Route::get('system-settings/custom-fields', [\App\Http\Controllers\CustomFieldSettingController::class, 'index']);
+        Route::post('system-settings/custom-fields', [\App\Http\Controllers\CustomFieldSettingController::class, 'save']);
+        Route::patch('system-settings/custom-fields', [\App\Http\Controllers\CustomFieldSettingController::class, 'save']);
+        Route::delete('system-settings/custom-fields', [\App\Http\Controllers\CustomFieldSettingController::class, 'destroy']);
+        Route::patch('system-settings/custom-fields/order', [\App\Http\Controllers\CustomFieldSettingController::class, 'reorder']);
+        Route::get('system-settings/modules', [\App\Http\Controllers\ModuleSettingController::class, 'index']);
+        Route::patch('system-settings/modules', [\App\Http\Controllers\ModuleSettingController::class, 'update']);
+        Route::get('system-settings/addons', [\App\Http\Controllers\AddonReviewController::class, 'index']);
+        Route::post('system-settings/addons/inspect', [\App\Http\Controllers\AddonReviewController::class, 'inspect'])->middleware('throttle:5,1,school-addon-review');
+        Route::get('system-settings/users', [\App\Http\Controllers\UserStatusController::class, 'index']);
+        Route::patch('system-settings/users', [\App\Http\Controllers\UserStatusController::class, 'update']);
+        Route::get('system-settings/users/export/{format}', [\App\Http\Controllers\UserStatusController::class, 'export'])->whereIn('format', ['pdf', 'xlsx']);
+        Route::get('system-settings/currency', [\App\Http\Controllers\CurrencySettingController::class, 'index']);
+        Route::patch('system-settings/currency', [\App\Http\Controllers\CurrencySettingController::class, 'update']);
+        Route::get('system-settings/languages', [\App\Http\Controllers\LanguageSettingController::class, 'index']);
+        Route::post('system-settings/languages', [\App\Http\Controllers\LanguageSettingController::class, 'store']);
+        Route::patch('system-settings/languages', [\App\Http\Controllers\LanguageSettingController::class, 'update']);
+        Route::delete('system-settings/languages', [\App\Http\Controllers\LanguageSettingController::class, 'destroy']);
+        Route::get('system-settings/roles', [\App\Http\Controllers\RoleManagementController::class, 'index']);
+        Route::get('system-settings/roles/export/{format}', [\App\Http\Controllers\RoleManagementController::class, 'export'])->whereIn('format', ['pdf', 'xlsx']);
+        Route::get('system-settings/roles/detail', [\App\Http\Controllers\RoleManagementController::class, 'detail']);
+        Route::post('system-settings/roles', [\App\Http\Controllers\RoleManagementController::class, 'store']);
+        Route::patch('system-settings/roles', [\App\Http\Controllers\RoleManagementController::class, 'update']);
+        Route::delete('system-settings/roles', [\App\Http\Controllers\RoleManagementController::class, 'destroy']);
+        Route::patch('system-settings/roles/grants', [\App\Http\Controllers\RoleManagementController::class, 'updateGrants']);
+        Route::middleware(RequirePermission::class.':superadmin.view')->group(function () {
+            Route::get('roles', [RoleController::class, 'index']);
+            Route::get('roles/{role}/permissions', [RoleController::class, 'grants'])->whereNumber('role');
+            Route::get('permissions', [PermissionController::class, 'index']);
+        });
+    });
+});
+
+
+
+
+
+
+
+
+
+

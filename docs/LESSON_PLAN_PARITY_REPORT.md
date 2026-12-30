@@ -1,0 +1,23 @@
+# Lesson Plan parity checkpoint — 2026-12-23
+
+Compared the original active sidebar, admin/Lessonplan.php, admin/Syllabus.php, user/Syllabus.php, their legacy views and lesson, topic, subject_syllabus and lesson_plan_forum tables.
+
+| Original dropdown | Modern staff route | Covered |
+|---|---|---|
+| 191 Copy Old Lessons | /office/lesson-plan/copy | Source academic session, class, section, subject group, subject, selected source topics; destination class/section/group/subject in current session. Transactional copying resets progress, avoids duplicates and preserves source records. |
+| 47 Manage Lesson Plan | /office/lesson-plan/week | Teacher/week selection, previous/next/today, actual timetable periods, lesson and topic, date/time from/to, sub-topic, teaching method, general objectives, previous knowledge, comprehensive questions, presentation, YouTube lecture link, private attachment and lecture video. View/add/edit/delete with permissions and confirmation; staff/student comments. |
+| 48 Manage Syllabus Status | /office/lesson-plan/status | Dynamic class/section/group/subject filter, lesson and topic, completed/incomplete status, completion date, progress counts, update and exports. |
+| 49 Lesson | /office/lesson-plan/lessons | Dynamic subject association, multiple lesson names, view/edit/delete, confirmed bulk selection. |
+| 50 Topic | /office/lesson-plan/topics | Dynamic class/section/group/subject and associated lesson, multiple topic names, view/edit/delete and confirmed bulk selection. |
+| Student/parent portal | /lesson-plan | Weekly plan, syllabus status, selected-child scope, private downloads, student discussion and read-only parent. |
+
+- Laravel services LessonBase, CurriculumWorkspace and LessonScheduleWorkspace. Purpose-bound opaque authenticated references are used for query parameters and relationship payloads, never raw numeric records in the new endpoints. Current academic session, role grants, teacher scope, student/child ownership and course membership are enforced server-side.
+- Existing legacy tables used. No schema migration or actual school record mutation. Linked lessons/topics cannot be accidentally deleted while they retain plan history. Comments must be resolved before removing a plan with discussion. New private file uploads are type/size checked; replaced/removed private files are cleaned after commit if unreferenced. Imported legacy files are retained and are not automatically moved from the old installation.
+- Compact blue/champagne glass responsive interface, aligned four-column desktop/two-column mobile selectors, action and export accents, neutral navigation arrows, confirmation dialogs, toasts, private document/video downloads. PDF, XLSX, CSV, Copy and Print on appropriate screens; list exports reflect filtered current group page, weekly export uses selected teacher/week.
+- Visual QA used actual React components in the SchoolShell with synthetic data. Checked weekly planner and curriculum screens at 1366x850 and 390x844; corrected edge padding, oversized day headers and stacked mobile filters (topic filter reduced from 462px to 287px). No document horizontal overflow in observed screens. Verified dynamic topic creation selectors, confirmation and success toast in synthetic preview; removed preview route.
+- Verification: 66 isolated Laravel Feature tests / 2,925 assertions passed; final focused LessonPlanTest 56 assertions passed. TypeScript/targeted ESLint and production build passed (118 generated pages). Sidebar validator: 25 original modules, 161 active entries, 73 mapped / 88 pending, 96 working route references, 25 supplemental routes.
+- Limits: original CKEditor richer presentation assets are rendered as safe text; the modern editor is plain text and uploaded documents/videos are supported. Historical attachment paths from old installation require separate authorized migration to private storage. External delivery/storage vendor integrations, standalone Reports > Lesson Plan and authenticated real-school data walkthrough were not included. Parent read-only, students can participate in discussion within their own assigned syllabus.
+
+
+## Tailwind conversion (24 December)
+The existing lesson.css now uses Tailwind @apply for all 232 style declarations. Tailwind compilation confirmed every original selector, property, value, importance and responsive rule. Shared theme and all existing functionality, scoped encrypted references, confirmation and toast behavior left intact. No database changes or new CSS files. TypeScript, focused lint, isolated LessonPlanTest (56 assertions) and 138-page production build passed. Live browser visual check not repeated.

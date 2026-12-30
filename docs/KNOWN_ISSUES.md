@@ -1,0 +1,15 @@
+﻿# Known issues
+
+- The original extractor ignores ALTER column changes. Use the verification overlay with the JSON. Regenerating the schema Markdown with the old extractor will omit the audit note.
+- Laravel collisions and proposed resolutions are in [the plan](DATABASE_MIGRATION_PLAN.md). No name changes have been applied.
+- CodeIgniter migrations are disabled in application/config/migration.php. No direct migrations reference surfaced in application models or PHP controllers. system/libraries/Migration.php reads one version row and updates without a row predicate. Check cardinality before import.
+- User_model.php lines 78, 150 and 313–320 use role-dependent users.user_id, comma-separated users.childs and students.parent_id. Student_model::bulkdelete resolves custom_field_values.belong_table_id through custom_fields.belong_to. These links escape FK ordering. Validate both family representations and preserve shared parents.
+- User_model also mentions teachers, accountants and librarians, absent from the installer. Section_model::getSubjectTeacherSection queries absent teacher_subjects. Confirm reachable routes and upgrades before replacing these joins.
+- Classes and Sections accept create submissions behind can_view in controller code. Inspect view controls and inherited authorization before defining write policies. Teacher lookups differ in session filtering.
+- Class and section deletion can remove unrelated unassigned students and parent accounts. Separate transactions can leave partial cleanup. Preserve the observed behavior in regression fixtures and require explicit review of deletion scope before enabling writes.
+
+## Follow-up investigation and proposed safeguards
+
+No CREATE definition for teachers, accountants, librarians or teacher_subjects was found in application SQL files. A search of the controllers found no direct calls to User_model.read_teacher_information, read_accountant_information or read_librarian_information. Dynamic calls remain possible. Sections.getClassTeacherSection explicitly calls the missing teacher_subjects fallback. Teacher_model.get_teacherrestricted_modesections instead combines subject_timetable and class_teacher filtered by staff, class and current session. Establish equivalence with historical upgrades and assignment fixtures before proposing a replacement. No absent table was synthesized.
+
+**Class and section deletion proposal, pending approval.** Require delete privilege and a scoped impact preview. Lock and recheck references inside a transaction. Block hard deletion when any enrollment, timetable, payment or other dependent record exists across any session. Offer reassignment or archival only after agreeing on retention and schema support. Allow confirmed deletion of an unused link or entity only, record actor and scope, and never trigger global orphan cleanup. Test concurrent enrollment, prior-year fees, shared parents, pre-existing orphans and denied roles. The original cascades remain in the schema for review.
